@@ -1853,7 +1853,7 @@ const DEPTS=[
   {"id":"qc","label":"QC","layout":{"left":"47.1633333%","top":"1210px","width":"9.1133333%","height":"400px"}},
   {"id":"completed","label":"Completed","layout":{"left":"32.9366667%","top":"1210px","width":"9.1133333%","height":"400px"},"completed":true},
   {"id":"rma","label":"RMA","layout":{"left":"0","top":"1380px","width":"13.2%","height":"230px"},"special":true},
-  {"id":"customer_witness","label":"Customer Witness","layout":{"left":"72.7%","top":"750px","width":"13.2%","height":"230px"},"special":true},
+  {"id":"customer_witness","label":"Witness/Special Tests","layout":{"left":"72.7%","top":"750px","width":"13.2%","height":"230px"},"special":true},
   {"id":"failed_test","label":"Pending Review","layout":{"left":"74%","top":"494px","width":"10.6%","height":"200px"},"failed":true}
 ];
 
@@ -3253,9 +3253,20 @@ function windingLane(key){
   return parts[2]==='orange'?'machine':parts[2]==='green'?'today':'hold';
 }
 // Milliseconds of a step that were "On hold" (and so not counted), clipped to [fromMs,toMs].
+// Witness/Special Tests (formerly Customer Witness): time there is not counted either,
+// from Nov 30, 2026, 12:00 AM Central. Time before that counts as normal.
+const WITNESS_RULE_START=Date.parse('2026-11-30T06:00:00Z');
+// When "not counted" time begins for a location, or null if its time always counts.
+function notCountedRuleStart(key){
+  if(windingLane(key)==='hold')return ON_HOLD_RULE_START;
+  const parts=String(key||'').split(':');
+  if(parts[0]==='dept'&&parts[1]==='customer_witness')return WITNESS_RULE_START;
+  return null;
+}
 function stepOnHoldMs(step,fromMs=-Infinity,toMs=Date.now()){
-  if(!step||windingLane(step.locationKey)!=='hold')return 0;
-  const start=Math.max(Date.parse(step.enteredAt||''),ON_HOLD_RULE_START,fromMs);
+  const ruleStart=step?notCountedRuleStart(step.locationKey):null;
+  if(ruleStart===null)return 0;
+  const start=Math.max(Date.parse(step.enteredAt||''),ruleStart,fromMs);
   const end=Math.min(step.exitedAt?Date.parse(step.exitedAt):Date.now(),toMs);
   if(!Number.isFinite(start)||!Number.isFinite(end))return 0;
   return Math.max(0,end-start);
@@ -3265,7 +3276,8 @@ function workflowOnHoldMs(workflow,fromMs,toMs){
 }
 // A step in red that started after the rule began is fully On hold.
 function stepFullyOnHold(step){
-  return !!step&&windingLane(step.locationKey)==='hold'&&Date.parse(step.enteredAt||'')>=ON_HOLD_RULE_START;
+  const ruleStart=step?notCountedRuleStart(step.locationKey):null;
+  return ruleStart!==null&&Date.parse(step.enteredAt||'')>=ruleStart;
 }
 function workflowLocationInfo(key,step){
   const parts=String(key||'').split(':');
@@ -3334,7 +3346,7 @@ function formatWorkflowRange(step,isCurrent,isCompleted){
 }
 function formatWorkflowDuration(step,isCurrent,isCompleted){
   if(isCompleted&&isCurrent&&!step.exitedAt)return 'Completion recorded';
-  if(stepFullyOnHold(step))return 'On hold - time not counted';
+  if(stepFullyOnHold(step))return windingLane(step.locationKey)==='hold'?'On hold - time not counted':'Time not counted';
   const start=Date.parse(step.enteredAt||'');
   const end=step.exitedAt?Date.parse(step.exitedAt):Date.now();
   if(!Number.isFinite(start)||!Number.isFinite(end))return '';
