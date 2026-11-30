@@ -2263,7 +2263,7 @@ async function handleSignOut(){
   if(liveChannel&&db){await db.removeChannel(liveChannel);liveChannel=null;}
   liveReady=false;
   boardDataLoaded=false;
-  if(db)await db.auth.signOut();
+  if(db)await db.auth.signOut({scope:'local'});
   showLogin('You have been signed out.');
   explicitSignOut=false;
 }
