@@ -1854,7 +1854,7 @@ const DEPTS=[
   {"id":"completed","label":"Completed","layout":{"left":"32.9366667%","top":"1210px","width":"9.1133333%","height":"400px"},"completed":true},
   {"id":"rma","label":"RMA","layout":{"left":"0","top":"1380px","width":"13.2%","height":"230px"},"special":true},
   {"id":"customer_witness","label":"Customer Witness","layout":{"left":"72.7%","top":"750px","width":"13.2%","height":"230px"},"special":true},
-  {"id":"failed_test","label":"Failed Unit","layout":{"left":"74%","top":"494px","width":"10.6%","height":"200px"},"failed":true}
+  {"id":"failed_test","label":"Pending Review","layout":{"left":"74%","top":"494px","width":"10.6%","height":"200px"},"failed":true}
 ];
 
 const AREAS=[
@@ -5358,7 +5358,7 @@ function boardBackupPayload(){
     boardId:BOARD_ID,
     boardName:(activePlant==='waco2'?'Waco 2':'Waco 1')+' - Order Status Board',
     createdAt:new Date().toISOString(),
-    includes:['job locations and ordering','colors and priorities','notes','oven start times','movement history','Failed Unit and Testing history','W/E information','goal','future metadata'],
+    includes:['job locations and ordering','colors and priorities','notes','oven start times','movement history','Pending Review and Testing history','W/E information','goal','future metadata'],
     state:cloneJsonValue(state)
   };
 }
