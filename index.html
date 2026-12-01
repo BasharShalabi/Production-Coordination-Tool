@@ -1200,6 +1200,10 @@ body .board-shell.zoomed{flex:1 1 0%;min-height:0;overflow:hidden!important;padd
 .board-shell.zoomed #board.zoom-packed{column-gap:0}
 /* One-row front-end layout: big job numbers stay on one line (they shrink to fit instead of wrapping). */
 .board-shell.zoomed #board.zoom-front4 .job-label{white-space:nowrap}
+/* One-row layout, Final Finish 1st/2nd: shift name sits as a small header above its jobs. */
+.board-shell.zoomed #board.zoom-front4>.department[data-dept-id="final_finish"] .split-col{flex-direction:column;gap:2px}
+.board-shell.zoomed #board.zoom-front4>.department[data-dept-id="final_finish"] .split-name{flex:0 0 auto;justify-content:flex-start;padding:0 4px;font-size:calc(var(--zoom-heading-size,22px)*.7);color:#47787c}
+.board-shell.zoomed #board.zoom-front4>.department[data-dept-id="final_finish"] .split-col .slots{height:0!important;flex:1 1 0%}
 .board-shell.zoomed #board.zoom-packed>.box-zoom-selected,.board-shell.zoomed #board.zoom-packed>.box-zoom-arrow{margin-left:3px;margin-right:3px;min-width:0}
 .board-shell.zoomed #board>.stage,
 .board-shell.zoomed #board>.arrow-stage.box-zoom-arrow,
@@ -4868,8 +4872,12 @@ function layoutHourByHour(){
   const order=hourByHourOrder(boxZoomSelection);
   const units=order.map(id=>({dept:id,arrows:ARROWS.filter(def=>def.to===id&&boxZoomSelection.has(def.from)).map(def=>def.id)}));
   const count=units.length;
-  // Custom layout: Winding, Lacing, Core & Coil and Oven (exactly those four) sit side by side in one row.
-  const oneRow=count===4&&['winding','lacing','core_coil','oven'].every(id=>boxZoomSelection.has(id));
+  // Custom one-row layouts (exact selections only), side by side in workflow order:
+  // Winding, Lacing, Core & Coil, Oven; and Final Buffing, Final Paint, Final Finish, Engineering, QC.
+  const ONE_ROW_SETS=[['winding','lacing','core_coil','oven'],['final_buffing','final_paint','final_finish','engineering','qc']];
+  const oneRow=ONE_ROW_SETS.some(set=>count===set.length&&set.every(id=>boxZoomSelection.has(id)));
+  // The back-end row's arrows often hold jobs, so they get enough width for readable numbers.
+  const backRow=oneRow&&boxZoomSelection.has('final_finish');
   // Wide screens: about 1.7 boxes across for every box down.
   const perRow=oneRow||count<=3?count:Math.ceil(Math.sqrt(count*1.7));
   board.classList.toggle('zoom-front4',oneRow);
@@ -4880,7 +4888,7 @@ function layoutHourByHour(){
     rows.push(units.slice(next,next+size));next+=size;
   }
   // In the one-row layout Winding gets extra width (it splits into three columns) and the arrows are slimmer.
-  const COLUMNS=600,DEPT_WEIGHT=3.2,ARROW_WEIGHT=oneRow?1:1.3;
+  const COLUMNS=600,DEPT_WEIGHT=3.2,ARROW_WEIGHT=backRow?1.8:oneRow?1:1.3;
   const weightOf=item=>item.kind==='dept'?(oneRow&&item.id==='winding'?4.6:DEPT_WEIGHT):ARROW_WEIGHT;
   board.style.setProperty('--zoom-tracks','repeat('+COLUMNS+',minmax(0,1fr))');
   board.style.setProperty('--zoom-rows',String(Math.max(1,rows.length)));
