@@ -5697,7 +5697,8 @@ function makeShippingCard(jobId){
   const shipped=document.createElement('button');shipped.type='button';shipped.textContent='Mark Shipped';shipped.addEventListener('click',()=>markShippingJobShipped(jobId));
   const historyButton=document.createElement('button');historyButton.type='button';historyButton.textContent='View History';historyButton.addEventListener('click',()=>openModal(jobId));
   const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='shipping-delete';deleteButton.textContent='Delete Job';deleteButton.setAttribute('aria-label','Delete job '+(job.text||jobId)+' from Ready to Ship');deleteButton.addEventListener('click',()=>deleteShippingJob(jobId,deleteButton));
-  actions.append(shipped,historyButton,deleteButton);card.append(title,detail,actions);return card;
+  const backButton=document.createElement('button');backButton.type='button';backButton.textContent='Back to Completed';backButton.title='Send this job back to the Completed box (history kept)';backButton.addEventListener('click',()=>sendShippingJobBackToCompleted(jobId,backButton));
+  actions.append(shipped,historyButton,backButton,deleteButton);card.append(title,detail,actions);return card;
 }
 function addChartCard(container,title,values){
   const card=document.createElement('section');card.className='chart-card';const heading=document.createElement('h3');heading.textContent=title;const bars=document.createElement('div');bars.className='chart-bars';const max=Math.max(1,...values.map(item=>item.value));
@@ -5712,7 +5713,7 @@ function renderShippingSystem(){
   [['shipW1ReadyList',w1Ready],['shipW2ReadyList',w2Ready]].forEach(([elementId,ids])=>{const list=document.getElementById(elementId);list.innerHTML='';if(!ids.length){const empty=document.createElement('div');empty.className='shipping-empty';empty.textContent='No jobs are currently ready to ship.';list.appendChild(empty);return;}ids.forEach(id=>list.appendChild(makeShippingCard(id)))});
   const archive=document.getElementById('shippingArchiveBody');archive.innerHTML='';
   if(!shipped.length){const row=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=6;cell.className='shipping-empty';cell.textContent='No shipped jobs have been archived yet.';row.appendChild(cell);archive.appendChild(row)}
-  shipped.forEach(id=>{const job=state.jobs[id];const location=findJobLocation(id);const plant=shippingPlantFor(job,location);const row=document.createElement('tr');[(job.priority?'★ ':'')+(job.text||id),plant==='waco2'?'Waco 2':'Waco 1',formatActivityTime(shippingStepDate(job,'ready')),formatActivityTime(shippingStepDate(job,'shipped')),shippingElapsed(job)].forEach(value=>{const cell=document.createElement('td');cell.textContent=value;row.appendChild(cell)});const action=document.createElement('td');const actions=document.createElement('div');actions.className='shipping-archive-actions';const historyButton=document.createElement('button');historyButton.type='button';historyButton.textContent='View Full History';historyButton.addEventListener('click',()=>openModal(id));const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='shipping-delete';deleteButton.textContent='Delete Job';deleteButton.setAttribute('aria-label','Delete shipped job '+(job.text||id));deleteButton.addEventListener('click',()=>deleteShippingJob(id,deleteButton));actions.append(historyButton,deleteButton);action.appendChild(actions);row.appendChild(action);archive.appendChild(row)});
+  shipped.forEach(id=>{const job=state.jobs[id];const location=findJobLocation(id);const plant=shippingPlantFor(job,location);const row=document.createElement('tr');[(job.priority?'★ ':'')+(job.text||id),plant==='waco2'?'Waco 2':'Waco 1',formatActivityTime(shippingStepDate(job,'ready')),formatActivityTime(shippingStepDate(job,'shipped')),shippingElapsed(job)].forEach(value=>{const cell=document.createElement('td');cell.textContent=value;row.appendChild(cell)});const action=document.createElement('td');const actions=document.createElement('div');actions.className='shipping-archive-actions';const historyButton=document.createElement('button');historyButton.type='button';historyButton.textContent='View Full History';historyButton.addEventListener('click',()=>openModal(id));const backButton=document.createElement('button');backButton.type='button';backButton.textContent='Back to Completed';backButton.title='Send this job back to the Completed box (history kept)';backButton.addEventListener('click',()=>sendShippingJobBackToCompleted(id,backButton));const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='shipping-delete';deleteButton.textContent='Delete Job';deleteButton.setAttribute('aria-label','Delete shipped job '+(job.text||id));deleteButton.addEventListener('click',()=>deleteShippingJob(id,deleteButton));actions.append(historyButton,backButton,deleteButton);action.appendChild(actions);row.appendChild(action);archive.appendChild(row)});
   const charts=document.getElementById('shippingCharts');charts.innerHTML='';const completedRecords=Object.values(state.jobs).filter(job=>sanitizeWorkflow(job.workflow).some(step=>step.locationKey==='dept:completed')).length;
   addChartCard(charts,'Completed and Shipping Status',[{label:'Completed',value:completedRecords},{label:'Ready',value:w1Ready.length+w2Ready.length},{label:'Shipped',value:shipped.length}]);addChartCard(charts,'Shipped by Plant',[{label:'Waco 1',value:shippingIds('waco1','shipped').length},{label:'Waco 2',value:shippingIds('waco2','shipped').length}]);
 }
@@ -5801,6 +5802,57 @@ async function markShippingJobShipped(jobId){
   finishUndoableChange(undoChange);
   render();saveState();
   showToast((job.text||jobId)+' marked Shipped.');
+}
+// Ready to Ship / Shipped -> back to the Completed box of the plant the job came from.
+// The full history is kept; one new step (Completed) is added.
+const shippingReturnInProgress=new Set();
+async function sendShippingJobBackToCompleted(jobId,triggerButton){
+  if(currentView!=='shipping'||shippingReturnInProgress.has(jobId))return;
+  const original=state.jobs[jobId];
+  const previous=findJobLocation(jobId);
+  if(!original||!isShippingLocation(previous)){showToast('This job is no longer in the shipping system.',true);renderShippingSystem();return;}
+  if(db&&!liveReady){showToast('Shipping is still connecting. Wait until the status shows Live, then try again.',true);return;}
+  const plant=shippingPlantFor(original,previous);
+  const plantLabel=plant==='waco2'?'Waco 2':'Waco 1';
+  const jobLabel=original.text||jobId;
+  if(!confirm('Send job '+jobLabel+' back to '+plantLabel+' Completed?\n\nIts history is kept.'))return;
+
+  const undoChange=beginUndoableChange([jobId]);
+  const job=cloneJsonValue(original);
+  const destination='dept:completed';
+  const movedAt=new Date().toISOString();
+  recordJobMove(job,previous,destination,movedAt);
+  job.sourcePlant=plant;
+  delete job.readyToShipAt;delete job.shippedAt;
+  shippingReturnInProgress.add(jobId);
+  if(triggerButton){triggerButton.disabled=true;triggerButton.textContent='Sending...';}
+  try{
+    if(!db){
+      const boardState=readLocalBoardState(plant==='waco2'?'waco2':'main');
+      Object.keys(boardState.locations).forEach(key=>{boardState.locations[key]=(boardState.locations[key]||[]).filter(id=>id!==jobId);});
+      boardState.jobs[jobId]=job;
+      if(!boardState.locations[destination])boardState.locations[destination]=[];
+      boardState.locations[destination].push(jobId);
+      writeLocalBoardState(plant==='waco2'?'waco2':'main',boardState);
+      delete state.jobs[jobId];removeFromLocations(jobId);
+      finishUndoableChange(undoChange);
+      if(editingJobId===jobId)closeModal();
+      render();saveState();
+      showToast(jobLabel+' sent back to '+plantLabel+' Completed (local test mode).');
+      return;
+    }
+    const row={id:jobId,board_id:REMOTE_SHARED_BOARD_ID,job_text:job.text,color:Number(job.color)||0,note:packRemoteNote(job),location_key:remoteProductionLocation(destination,plant),position:9999,created_at:job.created||movedAt};
+    const {error}=await db.from('jobs').upsert(row,{onConflict:'id'});
+    if(error){reportRemoteError(error,'Sending job back to Completed');return;}
+    delete state.jobs[jobId];delete remotePositions[jobId];removeFromLocations(jobId);
+    finishUndoableChange(undoChange,{after:{[jobId]:{snap:null,row}}});
+    if(editingJobId===jobId)closeModal();
+    render();saveState();
+    showToast(jobLabel+' sent back to '+plantLabel+' Completed. Its history is kept.');
+  }finally{
+    shippingReturnInProgress.delete(jobId);
+    if(triggerButton&&triggerButton.isConnected){triggerButton.disabled=false;triggerButton.textContent='Back to Completed';}
+  }
 }
 let shippingTransferInProgress=false;
 // Compare the entire numeric job number, including all hyphenated segments.
